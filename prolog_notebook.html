@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prolog Notebook</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        code, pre, textarea.code-editor {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .code-editor {
+            resize: none;
+            overflow: hidden;
+            min-height: 44px;
+            line-height: 1.5;
+            tab-size: 4;
+        }
+        .cell-card {
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .cell-card:focus-within {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Верхня панель інструментів -->
+    <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Логотип та статус -->
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-mono font-bold text-sm select-none">
+                    ?-
+                </div>
+                <div>
+                    <h1 class="text-base font-semibold tracking-tight text-slate-900 leading-none">Prolog Notebook</h1>
+                    <div class="flex items-center gap-1.5 mt-1">
+                        <span id="backend-indicator" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                        <span id="backend-status-text" class="text-[11px] font-medium text-slate-500">Автономний режим (симуляція)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Кнопки керування комірками та пам'яттю -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="addCell('kb')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 transition cursor-pointer">
+                    <span class="text-sm leading-none">+</span> База знань
+                </button>
+                <button onclick="addCell('query')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/80 transition cursor-pointer">
+                    <span class="text-sm leading-none">+</span> Запит
+                </button>
+                <div class="h-4 w-px bg-slate-200 mx-1 hidden sm:block"></div>
+                <button onclick="resetMemory()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    Очистити пам'ять
+                </button>
+            </div>
+        </div>
+
+        <!-- Панель ШІ-помічника -->
+        <div class="bg-slate-50 border-t border-slate-200/80">
+            <div class="max-w-5xl mx-auto px-4 py-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="relative flex-1 flex items-center">
+                    <span class="absolute left-3 text-indigo-500 text-xs font-semibold select-none">AI</span>
+                    <input
+                        id="ai-prompt-input"
+                        type="text"
+                        placeholder="Опишіть правило або запит для генерації коду..."
+                        class="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition"
+                        onkeydown="if(event.key === 'Enter') handleGenerateCode()"
+                    >
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-ai-generate" onclick="handleGenerateCode()" class="flex-1 sm:flex-initial px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer">
+                        Генерувати код
+                    </button>
+                    <button id="btn-ai-explain" onclick="handleExplainError()" class="flex-1 sm:flex-initial px-3 py-1.5 text-xs font-medium rounded-lg bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                        Пояснити помилку
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Сповіщення (Toast) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Основна робоча область (Notebook) -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+        <div id="notebook-cells" class="flex flex-col gap-4">
+            <!-- Комірки генеруються динамічно; на старті лише одна порожня комірка -->
+        </div>
+    </main>
+
+    <script>
+        // ============================================================================
+        // СТАН ДОДАТКУ ТА КОНФІГУРАЦІЯ
+        // ============================================================================
+        const API_BASE = ''; // Порожній рядок для роботи з відносними маршрутами Flask (/api/...)
+        let useMockEngine = true; // Перемикається в false, якщо доступний реальний Flask + swiplserver
+        let cellCounter = 0;
+        let lastErrorContext = null;
+
+        // Сховище фактів/правил для вбудованого міні-інтерпретатора (режим прев'ю без бекенду)
+        let mockKnowledgeBase = [];
+
+        // ============================================================================
+        // ІНІЦІАЛІЗАЦІЯ
+        // ============================================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Перевіряємо наявність реального бекенду Flask
+            await checkBackendConnection();
+
+            // Створюємо єдину порожню комірку бази знань при запуску (суворо без прикладів)
+            addCell('kb', '', false);
+        });
+
+        async function checkBackendConnection() {
+            const indicator = document.getElementById('backend-indicator');
+            const statusText = document.getElementById('backend-status-text');
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 800);
+                const res = await fetch(`${API_BASE}/api/health`, { signal: controller.signal });
+                clearTimeout(timeoutId);
+                if (res.ok) {
+                    useMockEngine = false;
+                    indicator.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    statusText.textContent = 'SWI-Prolog підключено';
+                    return;
+                }
+            } catch (_) {
+                // Бекенд недоступний — залишаємо автономний режим симуляції
+            }
+            useMockEngine = true;
+            indicator.className = 'w-2 h-2 rounded-full bg-amber-500';
+            statusText.textContent = 'Автономний режим (симуляція)';
+        }
+
+        // ============================================================================
+        // КЕРУВАННЯ КОМІРКАМИ (UI)
+        // ============================================================================
+        function addCell(type = 'kb', initialCode = '', shouldFocus = true) {
+            cellCounter += 1;
+            const cellId = `cell-${cellCounter}`;
+            const container = document.getElementById('notebook-cells');
+
+            const isKB = type === 'kb';
+            const badgeBg = isKB ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80' : 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
+            const badgeLabel = isKB ? 'База знань' : 'Запит';
+            const promptSymbol = isKB ? ':-' : '?-';
+            const placeholderText = isKB
+                ? 'Введіть факти або правила Prolog (наприклад: факт(значення).)...'
+                : 'Введіть запит Prolog (наприклад: факт(X).)...';
+
+            const cellEl = document.createElement('div');
+            cellEl.id = cellId;
+            cellEl.dataset.type = type;
+            cellEl.className = 'cell-card bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden';
+
+            cellEl.innerHTML = `
+                <div class="flex items-center justify-between px-3.5 py-2 bg-slate-50/70 border-b border-slate-100">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-mono text-slate-400 select-none">[${cellCounter}]</span>
+                        <span class="px-2 py-0.5 text-[11px] font-medium rounded-md border ${badgeBg}">
+                            ${badgeLabel}
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button
+                            onclick="runCell('${cellId}')"
+                            title="Виконати (Shift+Enter)"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
+                        >
+                            <svg class="w-3 h-3 fill-current" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+                            Run
+                        </button>
+                        <button
+                            onclick="deleteCell('${cellId}')"
+                            title="Видалити комірку"
+                            class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-start px-3.5 py-2.5 gap-2.5 bg-white">
+                    <span class="font-mono text-xs font-semibold text-slate-400 pt-1.5 select-none">${promptSymbol}</span>
+                    <textarea
+                        class="code-editor w-full text-sm text-slate-800 bg-transparent focus:outline-none placeholder:text-slate-300"
+                        rows="1"
+                        placeholder="${placeholderText}"
+                        oninput="autoResizeTextarea(this)"
+                        onkeydown="handleCellKeydown(event, '${cellId}')"
+                    >${escapeHtml(initialCode)}</textarea>
+                </div>
+
+                <div id="${cellId}-output" class="hidden border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 text-xs font-mono"></div>
+            `;
+
+            container.appendChild(cellEl);
+            const textarea = cellEl.querySelector('textarea');
+            autoResizeTextarea(textarea);
+
+            if (shouldFocus) {
+                textarea.focus();
+            }
+            return cellId;
+        }
+
+        function deleteCell(cellId) {
+            const container = document.getElementById('notebook-cells');
+            const el = document.getElementById(cellId);
+            if (!el) return;
+
+            el.remove();
+            // Якщо видалили останню комірку, створюємо порожню, щоб робоча область не була пустою
+            if (container.children.length === 0) {
+                addCell('kb', '', true);
+            }
+        }
+
+        function autoResizeTextarea(el) {
+            el.style.height = 'auto';
+            el.style.height = Math.max(32, el.scrollHeight) + 'px';
+        }
+
+        function handleCellKeydown(event, cellId) {
+            if (event.key === 'Enter' && event.shiftKey) {
+                event.preventDefault();
+                runCell(cellId);
+            }
+        }
+
+        // ============================================================================
+        // ВИКОНАННЯ КОДУ В КОМІРЦІ
+        // ============================================================================
+        async function runCell(cellId) {
+            const cellEl = document.getElementById(cellId);
+            if (!cellEl) return;
+
+            const type = cellEl.dataset.type;
+            const code = cellEl.querySelector('textarea').value.trim();
+            const outputEl = document.getElementById(`${cellId}-output`);
+
+            if (!code) {
+                renderOutput(outputEl, { status: 'empty', message: 'Комірка порожня.' });
+                return;
+            }
+
+            renderOutput(outputEl, { status: 'loading', message: 'Виконання...' });
+
+            try {
+                let result;
+                if (!useMockEngine) {
+                    const response = await fetch(`${API_BASE}/api/execute`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type, code })
+                    });
+                    result = await response.json();
+                } else {
+                    // Імітація затримки мережі та виконання у вбудованому міні-рушії
+                    await new Promise(r => setTimeout(r, 120));
+                    result = executeMockProlog(type, code);
+                }
+
+                if (result.status === 'error') {
+                    lastErrorContext = { code, type, error: result.message };
+                }
+
+                renderOutput(outputEl, result);
+            } catch (err) {
+                const msg = `Помилка з'єднання з сервером: ${err.message}`;
+                lastErrorContext = { code, type, error: msg };
+                renderOutput(outputEl, { status: 'error', message: msg });
+            }
+        }
+
+        function renderOutput(outputEl, result) {
+            outputEl.classList.remove('hidden');
+
+            if (result.status === 'loading') {
+                outputEl.innerHTML = `<span class="text-slate-400">${escapeHtml(result.message)}</span>`;
+                return;
+            }
+
+            if (result.status === 'empty') {
+                outputEl.innerHTML = `<span class="text-slate-400 italic">${escapeHtml(result.message)}</span>`;
+                return;
+            }
+
+            if (result.status === 'error') {
+                outputEl.innerHTML = `
+                    <div class="flex items-start gap-2 text-rose-600">
+                        <span class="font-bold select-none">ERROR:</span>
+                        <pre class="whitespace-pre-wrap break-words">${escapeHtml(result.message)}</pre>
+                    </div>
+                `;
+                return;
+            }
+
+            if (result.status === 'kb_loaded') {
+                outputEl.innerHTML = `
+                    <div class="text-indigo-700 font-medium">
+                        ${escapeHtml(result.message || 'Базу знань оновлено.')}
+                    </div>
+                `;
+                return;
+            }
+
+            // Результат запиту (Query)
+            if (result.result === false || (Array.isArray(result.bindings) && result.bindings.length === 0 && result.result !== true)) {
+                outputEl.innerHTML = `<span class="text-rose-600 font-semibold">false.</span>`;
+                return;
+            }
+
+            if (result.result === true && (!result.bindings || result.bindings.length === 0)) {
+                outputEl.innerHTML = `<span class="text-emerald-600 font-semibold">true.</span>`;
+                return;
+            }
+
+            // Виведення знайдених змінних
+            const lines = result.bindings.map((binding, idx) => {
+                const entries = Object.entries(binding);
+                if (entries.length === 0) return 'true';
+                const varsStr = entries.map(([k, v]) => `${k} = ${v}`).join(', ');
+                const terminator = idx === result.bindings.length - 1 ? '.' : ' ;';
+                return `${varsStr}${terminator}`;
+            });
+
+            outputEl.innerHTML = `<pre class="text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(lines.join('\n'))}</pre>`;
+        }
+
+        // ============================================================================
+        // ОЧИЩЕННЯ ПАМ'ЯТІ (ПЕРЕЗАПУСК СЕСІЇ SWI-PROLOG)
+        // ============================================================================
+        async function resetMemory() {
+            try {
+                if (!useMockEngine) {
+                    const res = await fetch(`${API_BASE}/api/reset`, { method: 'POST' });
+                    if (!res.ok) throw new Error('Не вдалося перезапустити сесію');
+                } else {
+                    mockKnowledgeBase = [];
+                }
+                lastErrorContext = null;
+
+                // Очищаємо блоки виводу у всіх комірках
+                document.querySelectorAll('[id$="-output"]').forEach(el => {
+                    el.innerHTML = '';
+                    el.classList.add('hidden');
+                });
+
+                showToast('Пам’ять SWI-Prolog очищено.', 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+
+        // ============================================================================
+        // ВБУДОВАНИЙ ШІ-ПОМІЧНИК (ЗАГЛУШКА API LLM)
+        // ============================================================================
+        /**
+         * Заглушка функції для звернення до LLM API (OpenAI / Gemini / Ollama).
+         * Приймає текстовий промпт і повертає згенерований Prolog-код або пояснення.
+         */
+        async function callLLMStub(prompt, mode = 'generate') {
+            // Імітація мережевого запиту до LLM
+            await new Promise(resolve => setTimeout(resolve, 450));
+
+            if (mode === 'explain') {
+                if (!lastErrorContext) {
+                    return 'Помилок під час виконання ще не зафіксовано.';
+                }
+                return `Аналіз помилки для виразу "${lastErrorContext.code}":\nПеревірте, чи закінчується кожне речення крапкою (.), чи збігається кількість відкритих та закритих дужок, а також чи починаються змінні з великої літери, а атоми — з малої.`;
+            }
+
+            // Базова евристика для демонстрації генерації коду за промптом у прев'ю
+            const cleanPrompt = prompt.trim();
+            if (cleanPrompt.startsWith('?-')) {
+                const q = cleanPrompt.replace(/^\?\-\s*/, '').replace(/\.$/, '');
+                return `${q}.`;
+            }
+            const safeAtom = cleanPrompt
+                .toLowerCase()
+                .replace(/[^a-z0-9_]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'predicate';
+
+            return `% Згенеровано за запитом: ${cleanPrompt}\n${safeAtom}(X) :- true.`;
+        }
+
+        async function handleGenerateCode() {
+            const input = document.getElementById('ai-prompt-input');
+            const btn = document.getElementById('btn-ai-generate');
+            const prompt = input.value.trim();
+
+            if (!prompt) {
+                showToast('Введіть опис задачі в поле ШІ-помічника.', 'info');
+                input.focus();
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Генерація...';
+
+            try {
+                const generatedCode = await callLLMStub(prompt, 'generate');
+                addCell('kb', generatedCode, true);
+                input.value = '';
+                showToast('Код додано у нову комірку.', 'success');
+            } catch (err) {
+                showToast('Помилка генерації коду.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Генерувати код';
+            }
+        }
+
+        async function handleExplainError() {
+            const btn = document.getElementById('btn-ai-explain');
+            btn.disabled = true;
+            btn.textContent = 'Аналіз...';
+
+            try {
+                const explanation = await callLLMStub('', 'explain');
+                showToast(explanation, 'info', 6000);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Пояснити помилку';
+            }
+        }
+
+        // ============================================================================
+        // АВТОНОМНИЙ МІНІ-ІНТЕРПРЕТАТОР PROLOG (ДЛЯ ІНТЕРАКТИВНОГО ПРЕВ'Ю БЕЗ БЕКЕНДУ)
+        // ============================================================================
+        function executeMockProlog(type, rawCode) {
+            // Видаляємо однорядкові коментарі %
+            const code = rawCode.replace(/%.*$/gm, '').trim();
+            if (!code) {
+                return { status: 'empty', message: 'Комірка містить лише коментарі.' };
+            }
+
+            // Базова перевірка балансу дужок та наявності крапки в кінці
+            if (!code.endsWith('.')) {
+                return { status: 'error', message: 'Syntax error: Очікується крапка "." в кінці виразу.' };
+            }
+            let parenDepth = 0;
+            for (const ch of code) {
+                if (ch === '(') parenDepth++;
+                if (ch === ')') parenDepth--;
+                if (parenDepth < 0) return { status: 'error', message: 'Syntax error: Неузгоджена закриваюча дужка ")".' };
+            }
+            if (parenDepth !== 0) {
+                return { status: 'error', message: 'Syntax error: Незакрита дужка "(".' };
+            }
+
+            const statements = code
+                .split('.')
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            if (type === 'kb') {
+                for (const stmt of statements) {
+                    const parsed = parseClause(stmt);
+                    if (!parsed) {
+                        return { status: 'error', message: `Syntax error: Некоректний синтаксис речення "${stmt}."` };
+                    }
+                    mockKnowledgeBase.push(parsed);
+                }
+                return {
+                    status: 'kb_loaded',
+                    message: `Завантажено тверджень: ${statements.length} (всього в пам'яті: ${mockKnowledgeBase.length}).`
+                };
+            }
+
+            // Обробка запитів (Query)
+            if (statements.length > 1) {
+                return { status: 'error', message: 'У комірці запиту вкажіть один запит за раз.' };
+            }
+
+            const queryStr = statements[0].replace(/^\?\-\s*/, '');
+            if (queryStr === 'true') return { status: 'ok', result: true, bindings: [] };
+            if (queryStr === 'false' || queryStr === 'fail') return { status: 'ok', result: false, bindings: [] };
+
+            const goals = splitTopLevelCommas(queryStr).map(parseTerm);
+            if (goals.some(g => !g)) {
+                return { status: 'error', message: `Syntax error: Некоректний запит "${queryStr}."` };
+            }
+
+            const solutions = solveGoals(goals, {});
+            if (solutions.length === 0) {
+                return { status: 'ok', result: false, bindings: [] };
+            }
+
+            // Фільтруємо лише змінні, які були присутні у початковому запиті
+            const queryVars = new Set();
+            goals.forEach(g => g.args.forEach(arg => {
+                if (isVariable(arg)) queryVars.add(arg);
+            }));
+
+            if (queryVars.size === 0) {
+                return { status: 'ok', result: true, bindings: [] };
+            }
+
+            const bindings = solutions.map(env => {
+                const out = {};
+                queryVars.forEach(v => {
+                    out[v] = resolveVar(v, env);
+                });
+                return out;
+            });
+
+            return { status: 'ok', result: true, bindings };
+        }
+
+        function parseClause(stmt) {
+            const parts = stmt.split(':-');
+            if (parts.length > 2) return null;
+            const head = parseTerm(parts[0].trim());
+            if (!head) return null;
+            const body = parts[1]
+                ? splitTopLevelCommas(parts[1].trim()).map(parseTerm)
+                : [];
+            if (body.some(b => !b)) return null;
+            return { head, body };
+        }
+
+        function parseTerm(str) {
+            const s = str.trim();
+            if (s === 'true') return { functor: 'true', args: [] };
+            if (s === 'false' || s === 'fail') return { functor: 'false', args: [] };
+
+            // Підтримка простих порівнянь X \= Y або X = Y
+            const neqMatch = s.match(/^(.+?)\s*\\=\s*(.+)$/);
+            if (neqMatch) {
+                return { functor: '\\=', args: [neqMatch[1].trim(), neqMatch[2].trim()] };
+            }
+            const eqMatch = s.match(/^(.+?)\s*=\s*(.+)$/);
+            if (eqMatch) {
+                return { functor: '=', args: [eqMatch[1].trim(), eqMatch[2].trim()] };
+            }
+
+            const match = s.match(/^([a-z][a-zA-Z0-9_]*)(?:\((.*)\))?$/);
+            if (!match) return null;
+            const functor = match[1];
+            const args = match[2] !== undefined
+                ? (match[2].trim() === '' ? [] : splitTopLevelCommas(match[2]))
+                : [];
+            return { functor, args };
+        }
+
+        function splitTopLevelCommas(str) {
+            const res = [];
+            let depth = 0;
+            let current = '';
+            for (const ch of str) {
+                if (ch === '(' || ch === '[') depth++;
+                if (ch === ')' || ch === ']') depth--;
+                if (ch === ',' && depth === 0) {
+                    res.push(current.trim());
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            if (current.trim()) res.push(current.trim());
+            return res;
+        }
+
+        function isVariable(token) {
+            return /^[A-Z_][a-zA-Z0-9_]*$/.test(token);
+        }
+
+        function resolveVar(val, env) {
+            let current = val;
+            const visited = new Set();
+            while (isVariable(current) && env[current] !== undefined && !visited.has(current)) {
+                visited.add(current);
+                current = env[current];
+            }
+            return current;
+        }
+
+        function unifyArgs(args1, args2, env) {
+            if (args1.length !== args2.length) return null;
+            const nextEnv = { ...env };
+            for (let i = 0; i < args1.length; i++) {
+                const v1 = resolveVar(args1[i], nextEnv);
+                const v2 = resolveVar(args2[i], nextEnv);
+                if (v1 === v2) continue;
+                if (isVariable(v1)) {
+                    nextEnv[v1] = v2;
+                } else if (isVariable(v2)) {
+                    nextEnv[v2] = v1;
+                } else {
+                    return null;
+                }
+            }
+            return nextEnv;
+        }
+
+        let renameCounter = 0;
+        function renameClause(clause) {
+            renameCounter++;
+            const suffix = `_G${renameCounter}`;
+            const mapArg = arg => isVariable(arg) ? `${arg}${suffix}` : arg;
+            return {
+                head: { functor: clause.head.functor, args: clause.head.args.map(mapArg) },
+                body: clause.body.map(b => ({ functor: b.functor, args: b.args.map(mapArg) }))
+            };
+        }
+
+        function solveGoals(goals, env, depth = 0) {
+            if (depth > 40) return [];
+            if (goals.length === 0) return [env];
+
+            const [first, ...rest] = goals;
+
+            if (first.functor === 'true') return solveGoals(rest, env, depth + 1);
+            if (first.functor === 'false') return [];
+            if (first.functor === '=') {
+                const unified = unifyArgs([first.args[0]], [first.args[1]], env);
+                return unified ? solveGoals(rest, unified, depth + 1) : [];
+            }
+            if (first.functor === '\\=') {
+                const unified = unifyArgs([first.args[0]], [first.args[1]], env);
+                return !unified ? solveGoals(rest, env, depth + 1) : [];
+            }
+
+            let results = [];
+            for (const rawClause of mockKnowledgeBase) {
+                if (rawClause.head.functor !== first.functor || rawClause.head.args.length !== first.args.length) {
+                    continue;
+                }
+                const clause = renameClause(rawClause);
+                const unifiedEnv = unifyArgs(first.args, clause.head.args, env);
+                if (unifiedEnv) {
+                    const subResults = solveGoals([...clause.body, ...rest], unifiedEnv, depth + 1);
+                    results = results.concat(subResults);
+                }
+            }
+            return results;
+        }
+
+        // ============================================================================
+        // ДОПОМІЖНІ ФУНКЦІЇ
+        // ============================================================================
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info', duration = 3000) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = {
+                success: 'bg-slate-900 text-white border-slate-700',
+                error: 'bg-rose-600 text-white border-rose-500',
+                info: 'bg-white text-slate-800 border-slate-200 shadow-lg'
+            };
+
+            toast.className = `pointer-events-auto max-w-md px-4 py-2.5 rounded-xl border text-xs font-medium whitespace-pre-wrap transition-all duration-200 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 200);
+            }, duration);
+        }
+    </script>
+</body>
+</html>
